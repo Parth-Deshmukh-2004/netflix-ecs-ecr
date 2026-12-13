@@ -1,0 +1,7 @@
+.git
+.github
+ecs
+scripts
+README.md
+*.md
+.DS_Store

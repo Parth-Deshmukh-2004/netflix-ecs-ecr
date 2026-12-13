@@ -1,0 +1,6 @@
+# Never commit AWS credentials or local config
+.aws/
+*.pem
+.env
+task-definition-final.json
+.DS_Store
