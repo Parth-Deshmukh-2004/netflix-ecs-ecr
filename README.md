@@ -34,9 +34,15 @@ index.html + css + js
 ├── css/style.css
 ├── js/app.js
 ├── Dockerfile                  # FROM nginx:alpine, copies the site in
+├── docker-compose.yaml         # run locally: localhost:8080 -> container 80
+├── Jenkinsfile                 # CI/CD: build -> test -> push ECR -> deploy ECS
 ├── .dockerignore
 ├── ecs/
 │   └── task-definition.json    # Fargate task definition (template)
+├── terraform/
+│   ├── main.tf                 # ECR + ECS Fargate (+ optional ALB) as code
+│   ├── variables.tf            # region, image tag, task count, enable_alb
+│   └── outputs.tf              # ECR URL, cluster/service names, ALB DNS
 └── scripts/
     └── push-to-ecr.sh          # create ECR repo, build, tag, push
 ```
@@ -89,6 +95,16 @@ Clean up the local test container when done:
 
 ```bash
 docker rm -f netflix-nginx
+```
+
+Or use Docker Compose, which does the same build + run from
+[`docker-compose.yaml`](docker-compose.yaml):
+
+```bash
+docker compose up -d --build
+docker compose ps
+curl http://localhost:8080
+docker compose down
 ```
 
 ## Step 2 — Push the image to ECR
@@ -234,6 +250,67 @@ aws ecs describe-services --cluster netflix-cluster \
 # Container logs (Nginx access logs)
 aws logs tail /ecs/netflix-nginx --region ap-south-1
 ```
+
+## Alternative route A — Terraform (infrastructure as code)
+
+Instead of creating ECR/ECS by hand in Steps 2–5, the
+[`terraform/`](terraform/) folder creates the same resources as code:
+ECR repository, log group, task execution role, cluster, task
+definition, security groups, service, and optionally an ALB.
+
+> Pick **one** route for the AWS resources. If you already created
+> `netflix-nginx` ECR / `netflix-cluster` by hand, Terraform will hit
+> "already exists" errors unless you `terraform import` them.
+
+```bash
+cd terraform
+terraform init
+terraform plan
+terraform apply
+```
+
+Defaults are the cheap version: region `ap-south-1`, 1 task, no ALB.
+Poster version with ALB and 2 tasks:
+
+```bash
+terraform apply -var="enable_alb=true" -var="desired_count=2"
+```
+
+Terraform creates an **empty** ECR repository, so the task cannot start
+until an image exists. After `apply`, push the image and force a fresh
+deployment:
+
+```bash
+cd ..
+./scripts/push-to-ecr.sh
+aws ecs update-service --cluster netflix-cluster \
+  --service netflix-service --force-new-deployment --region ap-south-1
+```
+
+Then open the task public IP (no ALB) or the `alb_dns_name` output
+(with ALB). Terraform state files stay on your machine — they are in
+`.gitignore` and must not be committed.
+
+Cleanup for this route: `cd terraform && terraform destroy`.
+
+## Alternative route B — Jenkins CI/CD
+
+[`Jenkinsfile`](Jenkinsfile) automates the delivery pipeline:
+
+```text
+Checkout -> Build Docker Image -> Test Container (curl) -> Push to ECR
+         -> Deploy to ECS (only if DEPLOY_TO_ECS is ticked)
+```
+
+Setup: create a Jenkins Pipeline job pointing at this repo
+("Pipeline script from SCM"). The Jenkins agent needs Docker, AWS CLI
+v2, and AWS permissions through an IAM role on the Jenkins instance
+(best) or Jenkins Credentials — never keys written in the Jenkinsfile.
+Each build pushes two tags to ECR: the Jenkins build number and
+`latest`. Tick **DEPLOY_TO_ECS** only after the ECS service exists;
+the stage then forces a new deployment and waits until it is stable.
+
+This Jenkinsfile is also the base for Nginx-Verse Lab 4 (Jenkins).
 
 ## Cleanup (do this after your screenshot)
 

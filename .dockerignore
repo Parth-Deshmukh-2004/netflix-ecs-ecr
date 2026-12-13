@@ -2,6 +2,9 @@
 .github
 ecs
 scripts
+terraform
+Jenkinsfile
+docker-compose.yaml
 README.md
 *.md
 .DS_Store

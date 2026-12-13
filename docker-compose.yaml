@@ -1,0 +1,20 @@
+# Nginx-Verse — run the Netflix (Nginx) container locally with Compose.
+#
+#   docker compose up -d --build
+#   open http://localhost:8080   (on EC2: http://<ec2-public-ip>:8080)
+#   docker compose ps
+#   docker compose logs -f
+#   docker compose down
+#
+# Port mapping: 8080 on your machine -> 80 inside the container (Nginx).
+# On ECS there is no Compose; ECS runs the same image from ECR and maps
+# traffic to container port 80 directly.
+
+services:
+  netflix-nginx:
+    build: .
+    image: netflix-nginx:latest
+    container_name: netflix-nginx
+    ports:
+      - "8080:80"
+    restart: unless-stopped

@@ -4,3 +4,10 @@
 .env
 task-definition-final.json
 .DS_Store
+
+# Terraform local state and working files (state can contain account details)
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/*.tfvars
+terraform/crash.log
